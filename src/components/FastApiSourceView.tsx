@@ -36,10 +36,10 @@ export function FastApiSourceView() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Python FastAPI &amp; Pydantic Deliverable
+            Python FastAPI + SQLAlchemy &amp; SQLite Deliverable
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Complete asynchronous FastAPI, Pydantic v2, Uvicorn, and Pytest codebase located in{' '}
+            Asynchronous SQLAlchemy 2.0 ORM, SQLite (<span className="font-mono text-slate-800">aiosqlite</span>), declarative models, and Pydantic v2 DTOs in{' '}
             <span className="font-mono text-slate-800">/bookstore_fastapi</span>.
           </p>
         </div>
@@ -49,13 +49,13 @@ export function FastApiSourceView() {
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
           <Terminal className="h-4 w-4 text-teal-700" aria-hidden="true" />
-          <span>Run Locally with Uvicorn</span>
+          <span>Run Locally with Uvicorn &amp; SQLite Persistence</span>
         </div>
         <pre className="mt-2.5 overflow-x-auto rounded-md bg-slate-950 px-4 py-3 font-mono text-xs leading-relaxed text-slate-100">
 {`cd bookstore_fastapi
 pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
-# Open Swagger UI at http://127.0.0.1:8000/docs | Run tests: pytest -v`}
+# Persists to ./bookstore.db | Swagger UI: http://127.0.0.1:8000/docs | Tests: pytest -v`}
         </pre>
       </div>
 

@@ -9,6 +9,7 @@ interface TopNavProps {
 
 const NAV_ITEMS: { id: ActiveTab; label: string }[] = [
   { id: 'catalog', label: 'Catalog' },
+  { id: 'notes', label: 'Users & Notes' },
   { id: 'docs', label: 'Swagger UI' },
   { id: 'validation', label: 'Validation Lab' },
   { id: 'source', label: 'FastAPI Source' },

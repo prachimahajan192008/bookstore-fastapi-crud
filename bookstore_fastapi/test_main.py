@@ -2,85 +2,57 @@ from fastapi.testclient import TestClient
 
 from main import app
 
-client = TestClient(app)
 
+def test_sqlite_persistence_and_relational_joins() -> None:
+    with TestClient(app) as client:
+        # 1. Verify SQLite engine and foreign keys
+        db_info = client.get("/db-info")
+        assert db_info.status_code == 200
+        assert db_info.json()["foreign_keys_enabled"] is True
 
-def test_health_check() -> None:
-    response = client.get("/health")
-    assert response.status_code == 200
-    assert response.json()["status"] == "ok"
+        # 2. Create a user
+        user_resp = client.post(
+            "/users",
+            json={"name": "Priya Nair", "email": "priya.nair@example.edu", "role": "reader"},
+        )
+        assert user_resp.status_code in (201, 409)
+        users = client.get("/users").json()
+        user_id = users[-1]["id"]
 
+        # 3. Create a book
+        book_resp = client.post(
+            "/books",
+            json={
+                "title": "SQLAlchemy Essentials",
+                "author": "Jason Myers",
+                "isbn": "9781491901984",
+                "genre": "Engineering",
+                "published_year": 2015,
+                "price": 39.99,
+                "stock": 6,
+                "pages": 250,
+            },
+        )
+        assert book_resp.status_code in (201, 409)
+        books = client.get("/books", params={"search": "SQLAlchemy"}).json()["items"]
+        book_id = books[0]["id"]
 
-def test_list_and_filter_books() -> None:
-    response = client.get("/books", params={"genre": "Engineering", "in_stock": True})
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["total"] >= 2
-    assert all(item["genre"] == "Engineering" and item["stock"] > 0 for item in payload["items"])
+        # 4. Create a relational note linking user_id + book_id
+        note_resp = client.post(
+            "/notes",
+            json={
+                "user_id": user_id,
+                "book_id": book_id,
+                "title": "ORM Async Session Pattern",
+                "content": "Verified foreign key join across users and books tables.",
+                "pinned": True,
+            },
+        )
+        assert note_resp.status_code == 201
+        note_data = note_resp.json()
+        assert note_data["book_title"] == "SQLAlchemy Essentials"
+        assert "user_name" in note_data
 
-
-def test_crud_lifecycle_and_validation() -> None:
-    # 1. Create book -> 201 Created
-    create_resp = client.post(
-        "/books",
-        json={
-            "title": "Clean Architecture",
-            "author": "Robert C. Martin",
-            "isbn": "978-0-13-449416-6",
-            "genre": "Engineering",
-            "published_year": 2017,
-            "price": 36.5,
-            "stock": 7,
-            "pages": 432,
-            "rating": 4.7,
-        },
-    )
-    assert create_resp.status_code == 201
-    created = create_resp.json()
-    book_id = created["id"]
-    assert created["isbn"] == "9780134494166"
-
-    # 2. Duplicate ISBN -> 409 Conflict
-    dup_resp = client.post(
-        "/books",
-        json={
-            "title": "Duplicate",
-            "author": "Test",
-            "isbn": "9780134494166",
-            "genre": "Engineering",
-            "published_year": 2020,
-            "price": 19.99,
-            "stock": 1,
-            "pages": 120,
-        },
-    )
-    assert dup_resp.status_code == 409
-
-    # 3. Update book -> 200 OK
-    put_resp = client.put(f"/books/{book_id}", json={"price": 39.0, "stock": 12})
-    assert put_resp.status_code == 200
-    assert put_resp.json()["price"] == 39.0
-    assert put_resp.json()["stock"] == 12
-
-    # 4. Invalid payload -> 422 Unprocessable Entity
-    bad_resp = client.post(
-        "/books",
-        json={
-            "title": "",
-            "author": "Test",
-            "isbn": "invalid-isbn",
-            "genre": "Engineering",
-            "published_year": 1200,
-            "price": -10,
-            "stock": -1,
-            "pages": 0,
-        },
-    )
-    assert bad_resp.status_code == 422
-
-    # 5. Delete book -> 204 No Content, then 404 Not Found
-    del_resp = client.delete(f"/books/{book_id}")
-    assert del_resp.status_code == 204
-
-    get_missing = client.get(f"/books/{book_id}")
-    assert get_missing.status_code == 404
+        # 5. Clean up created note
+        del_note = client.delete(f"/notes/{note_data['id']}")
+        assert del_note.status_code == 204

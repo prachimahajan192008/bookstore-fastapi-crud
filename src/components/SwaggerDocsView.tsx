@@ -9,12 +9,13 @@ type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 interface EndpointSpec {
   id: string;
-  tag: 'Books' | 'System';
+  tag: 'Books' | 'Users' | 'Notes' | 'System';
   method: HttpMethod;
   path: string;
   summary: string;
   description: string;
   hasBookIdPath?: boolean;
+  pathParamName?: string;
   queryFields?: {
     name: string;
     type: string;
@@ -147,12 +148,128 @@ const ENDPOINTS: EndpointSpec[] = [
     hasBookIdPath: true,
   },
   {
+    id: 'list_users',
+    tag: 'Users',
+    method: 'GET',
+    path: '/api/users',
+    summary: 'List Users with Joined Notes',
+    description: 'Return all persisted users along with their one-to-many relational notes.',
+  },
+  {
+    id: 'create_user',
+    tag: 'Users',
+    method: 'POST',
+    path: '/api/users',
+    summary: 'Create User',
+    description: 'Insert a new user record into SQLite (201 Created, 409 Duplicate Email, or 422 Validation Error).',
+    defaultBody: JSON.stringify(
+      {
+        name: 'Priya Nair',
+        email: 'priya.nair@example.edu',
+        role: 'reader',
+      },
+      null,
+      2
+    ),
+    invalidBody: JSON.stringify(
+      {
+        name: '',
+        email: 'not-an-email',
+        role: 'superhero',
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: 'get_user',
+    tag: 'Users',
+    method: 'GET',
+    path: '/api/users/{user_id}',
+    summary: 'Get User with Relational Notes',
+    description: 'Fetch a single user and their joined reading notes.',
+    hasBookIdPath: true,
+    pathParamName: 'user_id',
+  },
+  {
+    id: 'list_notes',
+    tag: 'Notes',
+    method: 'GET',
+    path: '/api/notes',
+    summary: 'List Notes (INNER JOIN Users & Books)',
+    description: 'Retrieve reading notes joined with user name/email and book title/ISBN.',
+    queryFields: [
+      { name: 'user_id', type: 'integer', placeholder: '1', description: 'Filter by user foreign key' },
+      { name: 'book_id', type: 'integer', placeholder: '1', description: 'Filter by book foreign key' },
+      { name: 'pinned', type: 'boolean', placeholder: '', description: 'Filter pinned notes', options: ['', 'true', 'false'] },
+      { name: 'search', type: 'string', placeholder: 'Transactions', description: 'Search note title, content, user, or book' },
+    ],
+  },
+  {
+    id: 'create_note',
+    tag: 'Notes',
+    method: 'POST',
+    path: '/api/notes',
+    summary: 'Create Relational Reading Note',
+    description: 'Create a note referencing valid user_id and book_id foreign keys in SQLite.',
+    defaultBody: JSON.stringify(
+      {
+        user_id: 1,
+        book_id: 1,
+        title: 'Replication & Partitioning Notes',
+        content: 'Review leader-follower replication lag guarantees in Chapter 5.',
+        pinned: true,
+      },
+      null,
+      2
+    ),
+    invalidBody: JSON.stringify(
+      {
+        user_id: 0,
+        book_id: -1,
+        title: '',
+        content: '',
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: 'update_note',
+    tag: 'Notes',
+    method: 'PUT',
+    path: '/api/notes/{note_id}',
+    summary: 'Update Note',
+    description: 'Update note title, content, or pinned flag.',
+    hasBookIdPath: true,
+    pathParamName: 'note_id',
+    defaultBody: JSON.stringify({ pinned: true }, null, 2),
+  },
+  {
+    id: 'delete_note',
+    tag: 'Notes',
+    method: 'DELETE',
+    path: '/api/notes/{note_id}',
+    summary: 'Delete Note',
+    description: 'Delete a note by ID (204 No Content or 404 Not Found).',
+    hasBookIdPath: true,
+    pathParamName: 'note_id',
+  },
+  {
+    id: 'db_info',
+    tag: 'System',
+    method: 'GET',
+    path: '/api/db-info',
+    summary: 'SQLite Database Persistence Status',
+    description: 'Inspect SQLite version, WAL mode, PRAGMA foreign_keys status, and persisted row counts.',
+  },
+  {
     id: 'health_check',
     tag: 'System',
     method: 'GET',
     path: '/api/health',
     summary: 'Health Check',
-    description: 'Verify API readiness and active record count.',
+    description: 'Verify API readiness and active SQLite record counts.',
   },
   {
     id: 'get_stats',
@@ -208,7 +325,8 @@ function EndpointAccordion({
   const buildRequestUrl = () => {
     let urlPath = endpoint.path;
     if (endpoint.hasBookIdPath) {
-      urlPath = urlPath.replace('{book_id}', encodeURIComponent(bookId.trim() || '1'));
+      const paramName = endpoint.pathParamName ?? 'book_id';
+      urlPath = urlPath.replace(`{${paramName}}`, encodeURIComponent(bookId.trim() || '1'));
     }
     if (endpoint.queryFields) {
       const params = new URLSearchParams();
@@ -335,7 +453,9 @@ function EndpointAccordion({
               <div className="text-xs font-semibold text-slate-800">Path Parameters</div>
               <div className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-slate-50/60 p-3">
                 <div className="min-w-[140px]">
-                  <span className="font-mono text-xs font-semibold text-slate-900">book_id</span>
+                  <span className="font-mono text-xs font-semibold text-slate-900">
+                    {endpoint.pathParamName ?? 'book_id'}
+                  </span>
                   <span className="ml-1.5 text-xs text-red-600">*required</span>
                   <div className="font-mono text-[11px] text-slate-500">integer &ge; 1</div>
                 </div>
@@ -562,11 +682,47 @@ export function SwaggerDocsView({ onCatalogMutated }: SwaggerDocsViewProps) {
         </div>
       </section>
 
+      {/* Users Tag Group */}
+      <section className="space-y-3">
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-display text-base font-semibold text-slate-900">Users</h2>
+          <span className="text-xs text-slate-500">User accounts with one-to-many joined Notes</span>
+        </div>
+        <div className="space-y-2.5">
+          {ENDPOINTS.filter((e) => e.tag === 'Users').map((ep) => (
+            <EndpointAccordion
+              key={ep.id}
+              endpoint={ep}
+              defaultOpen={false}
+              onCatalogMutated={onCatalogMutated}
+            />
+          ))}
+        </div>
+      </section>
+
+      {/* Notes Tag Group */}
+      <section className="space-y-3">
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-display text-base font-semibold text-slate-900">Notes</h2>
+          <span className="text-xs text-slate-500">Relational notes joining Users and Books via foreign keys</span>
+        </div>
+        <div className="space-y-2.5">
+          {ENDPOINTS.filter((e) => e.tag === 'Notes').map((ep) => (
+            <EndpointAccordion
+              key={ep.id}
+              endpoint={ep}
+              defaultOpen={false}
+              onCatalogMutated={onCatalogMutated}
+            />
+          ))}
+        </div>
+      </section>
+
       {/* System Tag Group */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between">
           <h2 className="font-display text-base font-semibold text-slate-900">System</h2>
-          <span className="text-xs text-slate-500">Service health and catalog inventory statistics</span>
+          <span className="text-xs text-slate-500">SQLite persistence status, health, and catalog statistics</span>
         </div>
         <div className="space-y-2.5">
           {ENDPOINTS.filter((e) => e.tag === 'System').map((ep) => (

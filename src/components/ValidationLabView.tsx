@@ -313,6 +313,64 @@ export function ValidationLabView({ onCatalogMutated }: ValidationLabViewProps) 
       });
     }
 
+    // 10. Verify SQLite PRAGMA foreign_keys=ON
+    {
+      const t0 = performance.now();
+      const dbRes = await fetch('/api/db-info');
+      const dbData = await dbRes.json();
+      record({
+        id: 'sqlite_pragma',
+        name: 'Verify SQLite Disk Persistence & Foreign Keys',
+        method: 'GET',
+        endpoint: '/api/db-info',
+        expectedStatus: 200,
+        actualStatus: dbRes.status,
+        passed: dbRes.status === 200 && dbData.foreign_keys_enabled === true,
+        durationMs: Math.round(performance.now() - t0),
+        detail: `${dbData.engine} (${dbData.database_file}) · FK=${dbData.foreign_keys_enabled}`,
+        payload: dbData,
+      });
+    }
+
+    // 11. Create & Join Relational Note (Users -> Notes <- Books), then clean up
+    {
+      const t0 = performance.now();
+      const noteRes = await fetch('/api/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: 1,
+          book_id: 1,
+          title: 'Relational Join Verification Note',
+          content: 'Verifies SQLite foreign keys and INNER JOIN response DTO.',
+          pinned: false,
+        }),
+      });
+      const noteData = await noteRes.json();
+      const joinedOk =
+        noteRes.status === 201 &&
+        typeof noteData.user_name === 'string' &&
+        typeof noteData.book_title === 'string';
+      record({
+        id: 'relational_note_join',
+        name: 'Create Relational Note & Verify User/Book Join',
+        method: 'POST',
+        endpoint: '/api/notes',
+        expectedStatus: 201,
+        actualStatus: noteRes.status,
+        passed: joinedOk,
+        durationMs: Math.round(performance.now() - t0),
+        detail: joinedOk
+          ? `Joined note #${noteData.id} (${noteData.user_name} -> ${noteData.book_title})`
+          : 'Join verification failed',
+        payload: noteData,
+      });
+
+      if (typeof noteData.id === 'number') {
+        await fetch(`/api/notes/${noteData.id}`, { method: 'DELETE' });
+      }
+    }
+
     onCatalogMutated();
     setRunningSuite(false);
   };

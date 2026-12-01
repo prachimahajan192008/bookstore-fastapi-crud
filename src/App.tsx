@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BookFormModal } from './components/BookFormModal';
 import { CatalogView } from './components/CatalogView';
 import { FastApiSourceView } from './components/FastApiSourceView';
+import { RelationalNotesView } from './components/RelationalNotesView';
 import { SwaggerDocsView } from './components/SwaggerDocsView';
 import { TopNav } from './components/TopNav';
 import { ValidationLabView } from './components/ValidationLabView';
@@ -9,6 +10,7 @@ import type { ActiveTab, Book, BookGenre, BookListResponse, CatalogStats } from 
 
 function getInitialTab(): ActiveTab {
   const path = window.location.pathname.toLowerCase();
+  if (path === '/notes') return 'notes';
   if (path === '/docs') return 'docs';
   if (path === '/validation') return 'validation';
   if (path === '/source') return 'source';
@@ -39,13 +41,15 @@ export default function App() {
   const selectTab = useCallback((tab: ActiveTab) => {
     setActiveTab(tab);
     const targetPath =
-      tab === 'docs'
-        ? '/docs'
-        : tab === 'validation'
-          ? '/validation'
-          : tab === 'source'
-            ? '/source'
-            : '/';
+      tab === 'notes'
+        ? '/notes'
+        : tab === 'docs'
+          ? '/docs'
+          : tab === 'validation'
+            ? '/validation'
+            : tab === 'source'
+              ? '/source'
+              : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
@@ -168,6 +172,8 @@ export default function App() {
             onOpenDocs={() => selectTab('docs')}
           />
         )}
+
+        {activeTab === 'notes' && <RelationalNotesView books={books} />}
 
         {activeTab === 'docs' && <SwaggerDocsView onCatalogMutated={refreshAll} />}
 
